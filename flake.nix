@@ -38,6 +38,12 @@
             pkgs.libxkbcommon
             pkgs.wayland
             pkgs.libdecor
+            # pillow
+            pkgs.libtiff
+            (pkgs.libjpeg.override { enableJpeg8 = true; })
+            pkgs.openjpeg
+            pkgs.libimagequant
+            pkgs.libxcb
           ];
         };
 

@@ -11,6 +11,7 @@ dependencies = [
     "gymnasium[box2d,classic-control,other]>=1.4.0",
     "numpy>=2.5.5",
     "tqdm>=4.70.2",
+    "trackio[gpu]>=0.47.1",
 ]
 
 [project.scripts]

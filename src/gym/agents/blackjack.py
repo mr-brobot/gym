@@ -1,3 +1,4 @@
+from typing import Any
 from time import sleep
 import shutil
 from pathlib import Path
@@ -42,6 +43,15 @@ class BlackjackAgent:
         self.epsilon = max(epsilon_range)
         self.final_epsilon = min(epsilon_range)
         self.epsilon_decay = epsilon_decay
+
+    def params(self) -> dict[str, Any]:
+        """agent hyperparams"""
+        return {
+            "learning_rate": self.lr,
+            "discount_factor": self.discount_factor,
+            "epsilon_range": (self.epsilon, self.final_epsilon),
+            "epsilon_decay": self.epsilon_decay,
+        }
 
     def get_action(self, obs: tuple[int, int, bool]) -> int:
         """Choose an action using epsilon-greedy strategy.
@@ -92,6 +102,7 @@ class BlackjackAgent:
 def train(
     agent: BlackjackAgent,
     env: gym.Env,
+    run: trackio.Run,
     n_episodes: int = 100_000,
     recording_interval: int = 1000,
 ) -> trackio.Run:
@@ -101,16 +112,7 @@ def train(
     from tqdm import tqdm
     from gymnasium.wrappers import RecordVideo
 
-    run = trackio.init(
-        project="blackjack",
-        config={
-            "episodes": n_episodes,
-            "learning_rate": agent.lr,
-            "start_epsilon": agent.epsilon,
-            "final_epsilon": agent.final_epsilon,
-            "epsilon_decay": agent.epsilon_decay,
-        },
-    )
+    run = trackio.init(project=run.project, name=run.name, resume="allow")
 
     with RecordVideo(
         env,
@@ -134,14 +136,13 @@ def train(
                 agent.update(obs, action, error)
 
                 # experiment tracking
-                run.log({"error": error})
+                run.log({"train_error": error, "train_abs_error": abs(error)})
                 if einfo := info.get("episode"):
                     run.log(
                         {
-                            "episode": episode,
-                            "reward": einfo["r"],
-                            "length": einfo["l"],
-                            "duration": einfo["t"],
+                            "train_reward": einfo["r"],
+                            "train_length": einfo["l"],
+                            "train_duration": einfo["t"],
                         }
                     )
 
@@ -170,19 +171,20 @@ def train(
     shutil.rmtree(VIDEO_DIR)
 
     run.finish()
-
     return run
 
 
-def eval(agent: BlackjackAgent, env: gym.Env, n_episodes: int = 1000):
+def eval(
+    agent: BlackjackAgent, env: gym.Env, run: trackio.Run, n_episodes: int = 1000
+) -> trackio.Run:
     """Test agent performance without learning or exploration."""
     from gymnasium.wrappers import RecordVideo
-
-    total_rewards = []
 
     # disable exploration
     prev_epsilon = agent.epsilon
     agent.epsilon = 0.0  # pure exploitation
+
+    run = trackio.init(project=run.project, name=run.name, resume="must")
 
     with RecordVideo(
         env,
@@ -190,18 +192,34 @@ def eval(agent: BlackjackAgent, env: gym.Env, n_episodes: int = 1000):
         name_prefix="eval",
         episode_trigger=lambda x: True,  # record every episode
     ) as wenv:
-        for _ in range(n_episodes):
+        for episode in range(n_episodes):
             obs, info = wenv.reset()
-            episode_reward = 0
             done = False
 
             while not done:
                 action = agent.get_action(obs)
-                obs, reward, terminated, truncated, info = wenv.step(action)
-                episode_reward += reward
+                obs, _reward, terminated, truncated, info = wenv.step(action)
                 done = terminated or truncated
 
-            total_rewards.append(episode_reward)
+            # experiment tracking
+            if einfo := info.get("episode"):
+                run.log(
+                    {
+                        "eval_reward": einfo["r"],
+                        "eval_length": einfo["l"],
+                        "eval_duration": einfo["t"],
+                    }
+                )
+
+            # upload video
+            _ = wenv.reset()  # video files are written on reset
+            video_path = VIDEO_DIR / f"eval-episode-{episode}.mp4"
+            if not video_path.exists():
+                raise FileNotFoundError(f"video does not exist: {video_path}")
+
+            trackio.log(
+                {"eval_video": trackio.Video(video_path, caption=f"episode {episode}")}
+            )
 
     # restore epsilon
     agent.epsilon = prev_epsilon
@@ -209,10 +227,5 @@ def eval(agent: BlackjackAgent, env: gym.Env, n_episodes: int = 1000):
     # delete videos folder
     shutil.rmtree(VIDEO_DIR)
 
-    win_rate = np.mean(np.array(total_rewards) > 0)
-    average_reward = np.mean(total_rewards)
-
-    print(f"Test Results over {n_episodes} episodes:")
-    print(f"Win Rate: {win_rate:.1%}")
-    print(f"Average Reward: {average_reward:.3f}")
-    print(f"Standard Deviation: {np.std(total_rewards):.3f}")
+    run.finish()
+    return run

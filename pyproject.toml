@@ -10,8 +10,17 @@ requires-python = ">=3.15,<3.16"
 dependencies = [
     "gymnasium[box2d,classic-control,other]>=1.4.0",
     "numpy>=2.5.5",
+    "torch>=2.14.1",
     "tqdm>=4.70.2",
     "trackio[gpu]>=0.47.1",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "pyrefly>=1.5.3",
+    "ruff>=0.17.8",
 ]
 
 [project.scripts]
@@ -22,10 +31,13 @@ control = "gym:control"
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
-[dependency-groups]
-dev = [
-    "ipykernel>=7.4.0",
-    "matplotlib>=3.11.2",
-    "pyrefly>=1.5.3",
-    "ruff>=0.17.8",
+[[tool.uv.index]]
+name = "torch-cuda"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+	{ index = "torch-cuda", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
+
